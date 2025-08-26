@@ -10,6 +10,7 @@ import AddEditTaskPage from './pages/AddEditTaskPage';
 import NotFoundPage from './pages/NotFoundPage';
 import DemoPage from './pages/DemoPage';
 import LeaderboardPage from './pages/LeaderboardPage';
+import TrackingPage from './pages/TrackingPage';
 import './styles/global.css';
 import axios from 'axios';
 import ChatWidget from './components/ChatWidget';
@@ -88,6 +89,7 @@ function App() {
           <Route path="/dashboard" element={<PrivateRoute><DashboardPage /></PrivateRoute>} />
           <Route path="/add-task" element={<AddEditTaskPage />} />
           <Route path="/leaderboard" element={<LeaderboardPage />} />
+          <Route path="/tracking" element={<PrivateRoute><TrackingPage /></PrivateRoute>} />
           <Route path="/demo" element={<DemoPage />} />
           {/* Redirect incorrect dashboard/login to login */}
           <Route path="/dashboard/login" element={<Navigate to="/login" replace />} />

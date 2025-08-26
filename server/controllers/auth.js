@@ -1,24 +1,129 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
-const { sendPasswordResetEmail } = require('../config/email');
+const { sendPasswordResetEmail, sendSignupVerificationEmail } = require('../config/email');
 
-exports.register = async (req, res) => {
-  const { firstName, lastName, email, password } = req.body;
+// New function to send signup OTP
+exports.sendSignupOtp = async (req, res) => {
+  const { email } = req.body;
+  
   try {
-    if (!firstName || !lastName || !email || !password) return res.status(400).json({ message: 'All fields required' });
-    const existing = await User.findOne({ email });
-    if (existing) return res.status(400).json({ message: 'Registration failed' }); 
-    const hash = await bcrypt.hash(password, 10);
-    const user = await User.create({ 
-      firstName, 
-      lastName, 
-      email, 
-      password: hash 
-    });
-    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
+    if (!email) {
+      return res.status(400).json({ message: 'Email is required' });
+    }
 
-    const username = `${user.firstName} ${user.lastName}`;
+    // Check if email already exists
+    const existingUser = await User.findOne({ email });
+    if (existingUser) {
+      return res.status(400).json({ message: 'An account with this email already exists' });
+    }
+
+    // Generate a 6-digit OTP
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    
+    // Create a temporary user document with OTP
+    const tempUser = await User.create({
+      email,
+      signupOtp: otp,
+      signupOtpExpires: new Date(Date.now() + 10 * 60 * 1000), // 10 minutes
+      isEmailVerified: false
+    });
+
+    // Send email with OTP
+    const emailSent = await sendSignupVerificationEmail(email, otp);
+    
+    if (emailSent) {
+      res.json({ 
+        message: 'Verification code sent to your email', 
+        email,
+        tempUserId: tempUser._id 
+      });
+    } else {
+      // If email fails, delete the temp user and return error
+      await User.findByIdAndDelete(tempUser._id);
+      res.status(500).json({ message: 'Failed to send verification email. Please try again.' });
+    }
+  } catch (err) {
+    console.error('Send signup OTP error:', err);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// New function to verify signup OTP
+exports.verifySignupOtp = async (req, res) => {
+  const { email, otp, tempUserId } = req.body;
+  
+  try {
+    if (!email || !otp || !tempUserId) {
+      return res.status(400).json({ message: 'Email, OTP, and temporary user ID are required' });
+    }
+
+    // Find the temporary user
+    const tempUser = await User.findById(tempUserId);
+    if (!tempUser) {
+      return res.status(400).json({ message: 'Invalid verification request' });
+    }
+
+    // Check if OTP matches and is not expired
+    if (tempUser.signupOtp !== otp) {
+      return res.status(400).json({ message: 'Invalid verification code' });
+    }
+
+    if (tempUser.signupOtpExpires < new Date()) {
+      return res.status(400).json({ message: 'Verification code has expired' });
+    }
+
+    // Mark email as verified using updateOne to avoid validation issues
+    await User.findByIdAndUpdate(tempUserId, {
+      isEmailVerified: true,
+      signupOtp: undefined,
+      signupOtpExpires: undefined
+    });
+
+    res.json({ 
+      message: 'Email verified successfully. You can now complete your registration.',
+      email,
+      tempUserId: tempUserId
+    });
+  } catch (err) {
+    console.error('Verify signup OTP error:', err);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// Modified registration function to work with verified email
+exports.register = async (req, res) => {
+  const { firstName, lastName, email, password, tempUserId } = req.body;
+  
+  try {
+    if (!firstName || !lastName || !email || !password || !tempUserId) {
+      return res.status(400).json({ message: 'All fields required' });
+    }
+
+    // Find the verified temporary user
+    const tempUser = await User.findById(tempUserId);
+    if (!tempUser || !tempUser.isEmailVerified || tempUser.email !== email) {
+      return res.status(400).json({ message: 'Please verify your email first' });
+    }
+
+    // Check if email already exists in another account
+    const existingUser = await User.findOne({ email, _id: { $ne: tempUserId } });
+    if (existingUser) {
+      return res.status(400).json({ message: 'An account with this email already exists' });
+    }
+
+    // Hash password and update user
+    const hash = await bcrypt.hash(password, 10);
+    tempUser.firstName = firstName;
+    tempUser.lastName = lastName;
+    tempUser.password = hash;
+    tempUser.isEmailVerified = true;
+    await tempUser.save();
+
+    // Generate JWT token
+    const token = jwt.sign({ id: tempUser._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
+
+    const username = `${tempUser.firstName} ${tempUser.lastName}`;
     const cookieOptions = {
       httpOnly: true,
       maxAge: 7 * 24 * 60 * 60 * 1000,
@@ -26,9 +131,18 @@ exports.register = async (req, res) => {
       secure: process.env.NODE_ENV === 'production',
       path: '/',
     };
+    
     res.cookie('token', token, cookieOptions);
-    res.json({ user: { id: user._id, username, email: user.email }, token });
+    res.json({ 
+      user: { 
+        id: tempUser._id, 
+        username, 
+        email: tempUser.email 
+      }, 
+      token 
+    });
   } catch (err) {
+    console.error('Registration error:', err);
     res.status(500).json({ message: 'Server error' });
   }
 };

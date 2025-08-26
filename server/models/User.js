@@ -4,11 +4,21 @@ const userSchema = new mongoose.Schema({
   firstName: { type: String },
   lastName: { type: String },
   email: { type: String, required: true, unique: true },
-  password: { type: String, required: true },
+  password: { 
+    type: String, 
+    required: function() {
+      // Password is only required for verified users (after OTP verification)
+      return this.isEmailVerified === true;
+    }
+  },
   token: { type: String }, 
   tasks: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Task' }],
   resetPasswordCode: { type: String },
   resetPasswordExpires: { type: Date },
+  // New fields for signup OTP verification
+  signupOtp: { type: String },
+  signupOtpExpires: { type: Date },
+  isEmailVerified: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now },
 });
 

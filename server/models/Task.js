@@ -5,6 +5,8 @@ const taskSchema = new mongoose.Schema({
   tasks: { type: [String], required: true }, 
   duration: { type: String, required: true },
   user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+}, { 
+  timestamps: true // This adds createdAt and updatedAt fields automatically
 });
 
 module.exports = mongoose.model('Task', taskSchema); 

@@ -145,6 +145,7 @@ const Navbar = () => {
                 <Link to="/dashboard" style={{ color: '#2563eb', fontWeight: 600, textDecoration: 'none', transition: 'color 0.2s', border: '1.5px solid #2563eb', borderRadius: 8, padding: '0.4rem 1.1rem' }}>Dashboard</Link>
               )}
               <Link to="/leaderboard" style={{ color: '#2563eb', fontWeight: 600, textDecoration: 'none', transition: 'color 0.2s', border: '1.5px solid #2563eb', borderRadius: 8, padding: '0.4rem 1.1rem' }}>Leaderboard</Link>
+              <Link to="/tracking" style={{ color: '#2563eb', fontWeight: 600, textDecoration: 'none', transition: 'color 0.2s', border: '1.5px solid #2563eb', borderRadius: 8, padding: '0.4rem 1.1rem' }}>AI Insights</Link>
               <ProfileDropdown user={user} onLogout={handleSignOut} />
             </>
           )}

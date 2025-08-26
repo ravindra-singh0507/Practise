@@ -7,6 +7,7 @@ const connectDB = require('./config/db');
 const authRoutes = require('./routes/auth');
 const taskRoutes = require('./routes/tasks');
 const chatRoutes = require('./routes/chat');
+const trackingRoutes = require('./routes/tracking');
 
 const app = express();
 
@@ -36,6 +37,7 @@ const apiRouter = express.Router();
 apiRouter.use('/auth', authRoutes);
 apiRouter.use('/tasks', taskRoutes);
 apiRouter.use('/chat', chatRoutes);
+apiRouter.use('/tracking', trackingRoutes);
 app.use('/api/v1', apiRouter);
 
 // Debug route to test if server is working

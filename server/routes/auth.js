@@ -1,5 +1,5 @@
 const express = require('express');
-const { register, login, logout, getCurrentUser, changePassword, forgotPassword, verifyOtp, verifyResetCode } = require('../controllers/auth');
+const { register, login, logout, getCurrentUser, changePassword, forgotPassword, verifyOtp, verifyResetCode, sendSignupOtp, verifySignupOtp } = require('../controllers/auth');
 const rateLimit = require('express-rate-limit');
 const { body, validationResult } = require('express-validator');
 const auth = require('../middleware/auth');
@@ -92,6 +92,31 @@ router.post('/verify-reset-code', authLimiter, [
     next();
   }
 ], verifyResetCode);
+
+// New signup OTP routes
+router.post('/send-signup-otp', authLimiter, [
+  body('email').isEmail().withMessage('Valid email is required'),
+  (req, res, next) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ message: errors.array()[0].msg });
+    }
+    next();
+  }
+], sendSignupOtp);
+
+router.post('/verify-signup-otp', authLimiter, [
+  body('email').isEmail().withMessage('Valid email is required'),
+  body('otp').notEmpty().withMessage('Verification code is required'),
+  body('tempUserId').notEmpty().withMessage('Temporary user ID is required'),
+  (req, res, next) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ message: errors.array()[0].msg });
+    }
+    next();
+  }
+], verifySignupOtp);
 
 // Add update profile route
 router.put('/update-profile', auth, [

@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import './css/register.css';
-import { register } from '../api';
+import { sendSignupOtp, verifySignupOtp, register } from '../api';
 
 const RegisterPage = () => {
+  const [step, setStep] = useState(1); // 1: Email, 2: OTP, 3: Registration
+  const [email, setEmail] = useState('');
+  const [otp, setOtp] = useState('');
+  const [tempUserId, setTempUserId] = useState('');
   const [form, setForm] = useState({
     firstName: '',
     lastName: '',
-    email: '',
     password: '',
     confirmPassword: '',
     age: '',
@@ -15,63 +18,265 @@ const RegisterPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
   const navigate = useNavigate();
 
-  const handleChange = e => {
-    setForm({ ...form, [e.target.name]: e.target.value });
-  };
-
-  const validate = () => {
-    if (!form.firstName || !form.lastName || !form.email || !form.password || !form.confirmPassword) {
-      alert('Please fill in all required fields.');
-      return false;
-    }
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email)) {
-      alert('Please enter a valid email.');
-      return false;
-    }
-    if (form.password.length < 4) {
-      alert('Password must be at least 4 characters.');
-      return false;
-    }
-    if (form.password !== form.confirmPassword) {
-      alert('Passwords do not match.');
-      return false;
-    }
-    return true;
-  };
-
-  const handleSubmit = async e => {
+  const handleEmailSubmit = async (e) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+
     setLoading(true);
+    setError('');
+    setMessage('');
+
     try {
-      const payload = {
-        firstName: form.firstName,
-        lastName: form.lastName,
-        email: form.email,
-        password: form.password
-      };
-      await register(payload);
-      alert('Registration successful! Please log in.');
-      navigate('/login');
+      const response = await sendSignupOtp({ email });
+      setTempUserId(response.data.tempUserId);
+      setMessage('Verification code sent to your email!');
+      setStep(2);
     } catch (err) {
-      alert(err.response?.data?.message || 'Registration failed');
+      setError(err.response?.data?.message || 'Failed to send verification code');
     } finally {
       setLoading(false);
     }
   };
 
+  const handleOtpSubmit = async (e) => {
+    e.preventDefault();
+    if (!otp || otp.length !== 6) {
+      setError('Please enter the 6-digit verification code.');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    setMessage('');
+
+    try {
+      await verifySignupOtp({ email, otp, tempUserId });
+      setMessage('Email verified successfully! Please complete your registration.');
+      setStep(3);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Invalid verification code');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleChange = e => {
+    setForm({ ...form, [e.target.name]: e.target.value });
+  };
+
+  const validateRegistration = () => {
+    if (!form.firstName || !form.lastName || !form.password || !form.confirmPassword) {
+      setError('Please fill in all required fields.');
+      return false;
+    }
+    if (form.password.length < 4) {
+      setError('Password must be at least 4 characters.');
+      return false;
+    }
+    if (form.password !== form.confirmPassword) {
+      setError('Passwords do not match.');
+      return false;
+    }
+    return true;
+  };
+
+  const handleRegistrationSubmit = async (e) => {
+    e.preventDefault();
+    if (!validateRegistration()) return;
+
+    setLoading(true);
+    setError('');
+    setMessage('');
+
+    try {
+      const payload = {
+        firstName: form.firstName,
+        lastName: form.lastName,
+        email,
+        password: form.password,
+        tempUserId
+      };
+      await register(payload);
+      setMessage('Registration successful! Redirecting to login...');
+      setTimeout(() => {
+        navigate('/login');
+      }, 2000);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Registration failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const resendOtp = async () => {
+    setLoading(true);
+    setError('');
+    setMessage('');
+
+    try {
+      const response = await sendSignupOtp({ email });
+      setTempUserId(response.data.tempUserId);
+      setMessage('New verification code sent to your email!');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to send verification code');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const goBack = () => {
+    if (step === 2) {
+      setStep(1);
+      setOtp('');
+      setTempUserId('');
+    } else if (step === 3) {
+      setStep(2);
+      setForm({
+        firstName: '',
+        lastName: '',
+        password: '',
+        confirmPassword: '',
+        age: '',
+      });
+    }
+    setError('');
+    setMessage('');
+  };
+
+  // Step 1: Email Input
+  if (step === 1) {
+    return (
+      <div className="register-page-container">
+        <form onSubmit={handleEmailSubmit} className="register-form">
+          <div className="form-header">
+            Create your account
+          </div>
+          <h2 className="form-title">Step 1: Verify Email</h2>
+          
+          <div className="form-group">
+            <label className="form-label">Email Address <span className="required-asterisk">*</span></label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              className="form-input"
+              autoComplete="email"
+              placeholder="Enter your email address"
+            />
+          </div>
+
+          {error && <div className="error-message">{error}</div>}
+          {message && <div className="success-message">{message}</div>}
+
+          <button
+            type="submit"
+            className="submit-button"
+            disabled={loading}
+          >
+            {loading ? 'Sending...' : 'Send Verification Code'}
+          </button>
+
+          <div className="login-link-container">
+            Already have an account?{' '}
+            <Link to="/login" className="login-link">
+              Login
+            </Link>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  // Step 2: OTP Verification
+  if (step === 2) {
+    return (
+      <div className="register-page-container">
+        <form onSubmit={handleOtpSubmit} className="register-form">
+          <div className="form-header">
+            Create your account
+          </div>
+          <h2 className="form-title">Step 2: Verify Code</h2>
+          
+          <div className="form-group">
+            <label className="form-label">Verification Code <span className="required-asterisk">*</span></label>
+            <input
+              type="text"
+              value={otp}
+              onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              required
+              className="form-input"
+              placeholder="Enter 6-digit code"
+              maxLength="6"
+            />
+            <small className="form-help-text">
+              We've sent a 6-digit verification code to <strong>{email}</strong>
+            </small>
+          </div>
+
+          {error && <div className="error-message">{error}</div>}
+          {message && <div className="success-message">{message}</div>}
+
+          <button
+            type="submit"
+            className="submit-button"
+            disabled={loading}
+          >
+            {loading ? 'Verifying...' : 'Verify Code'}
+          </button>
+
+          <div className="form-actions">
+            <button
+              type="button"
+              onClick={resendOtp}
+              className="secondary-button"
+              disabled={loading}
+            >
+              Resend Code
+            </button>
+            <button
+              type="button"
+              onClick={goBack}
+              className="secondary-button"
+              disabled={loading}
+            >
+              Back
+            </button>
+          </div>
+
+          <div className="login-link-container">
+            Already have an account?{' '}
+            <Link to="/login" className="login-link">
+              Login
+            </Link>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  // Step 3: Complete Registration
   return (
     <div className="register-page-container">
-      <form
-        onSubmit={handleSubmit}
-        className="register-form"
-      >
+      <form onSubmit={handleRegistrationSubmit} className="register-form">
         <div className="form-header">
           Create your account
         </div>
-        <h2 className="form-title">Signup</h2>
+        <h2 className="form-title">Step 3: Complete Registration</h2>
+        
+        <div className="form-group">
+          <small className="form-help-text success-text">
+            ✓ Email verified: <strong>{email}</strong>
+          </small>
+        </div>
+
         {/* Name fields row */}
         <div className="name-fields-row">
           <div className="form-group">
@@ -99,19 +304,7 @@ const RegisterPage = () => {
             />
           </div>
         </div>
-        {/* Email */}
-        <div className="form-group">
-          <label className="form-label">Email <span className="required-asterisk">*</span></label>
-          <input
-            type="email"
-            name="email"
-            value={form.email}
-            onChange={handleChange}
-            required
-            className="form-input"
-            autoComplete="email"
-          />
-        </div>
+
         {/* Password fields row */}
         <div className="password-fields-row">
           <div className="form-group">
@@ -157,6 +350,7 @@ const RegisterPage = () => {
             </div>
           </div>
         </div>
+
         {/* Age */}
         <div className="form-group">
           <label className="form-label">Age <span className="optional-text">(optional)</span></label>
@@ -170,13 +364,29 @@ const RegisterPage = () => {
             autoComplete="off"
           />
         </div>
+
+        {error && <div className="error-message">{error}</div>}
+        {message && <div className="success-message">{message}</div>}
+
         <button
           type="submit"
           className="submit-button"
           disabled={loading}
         >
-          {loading ? 'Signing up...' : 'Signup'}
+          {loading ? 'Creating Account...' : 'Create Account'}
         </button>
+
+        <div className="form-actions">
+          <button
+            type="button"
+            onClick={goBack}
+            className="secondary-button"
+            disabled={loading}
+          >
+            Back
+          </button>
+        </div>
+
         <div className="login-link-container">
           Already have an account?{' '}
           <Link to="/login" className="login-link">
